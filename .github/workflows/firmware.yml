@@ -17,6 +17,7 @@ permissions:
 env:
   MP_TAG: v1.29.0
   BOARDS: PiBody PICOW_BLE
+  ARM_GCC: 13.2.rel1
 
 jobs:
   build:
@@ -39,11 +40,24 @@ jobs:
             echo "suffix=-$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
           fi
 
+      # Arm's own toolchain, same release as the local builds (~/.pico-sdk
+      # 13_2_Rel1). apt's gcc-arm-none-eabi took 35 min to install once.
+      - name: Toolchain cache
+        id: tc
+        uses: actions/cache@v4
+        with:
+          path: ~/arm-gnu-toolchain
+          key: arm-gnu-toolchain-${{ env.ARM_GCC }}
+
       - name: Toolchain
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -yq gcc-arm-none-eabi libnewlib-arm-none-eabi
-          arm-none-eabi-gcc --version | head -1
+          if [ "${{ steps.tc.outputs.cache-hit }}" != true ]; then
+            url="https://developer.arm.com/-/media/Files/downloads/gnu/$ARM_GCC/binrel/arm-gnu-toolchain-$ARM_GCC-x86_64-arm-none-eabi.tar.xz"
+            mkdir -p ~/arm-gnu-toolchain
+            curl -fsSL --retry 3 "$url" | tar -xJ -C ~/arm-gnu-toolchain --strip-components=1
+          fi
+          echo "$HOME/arm-gnu-toolchain/bin" >> "$GITHUB_PATH"
+          ~/arm-gnu-toolchain/bin/arm-none-eabi-gcc --version | head -1
           cmake --version | head -1
 
       - name: MicroPython ${{ env.MP_TAG }} + patches
