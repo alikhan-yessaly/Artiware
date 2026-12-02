@@ -27,7 +27,7 @@ make BOARD=RPI_PICO_W USER_C_MODULES=cmodules
 
 ## BLE REPL (branch `ble`)
 This firmware adds a Bluetooth REPL and file access for the Pico W BLE web IDE
-(from the picow-ble-ide project). The board advertises as `PiBody-XXXX`.
+(from the pibody-ble-ide project). The board advertises as `PiBody-XXXX`.
 
 Banner: `MicroPython v1.29.0-pibody-ble.v1.1.0 on <date>; PiBody v1.1 (BLE REPL) with RP2040`
 (version set in `board.mk`, no MicroPython edit needed).
@@ -87,8 +87,8 @@ make                   # build/PiBody/firmware.uf2
   `advertise`, `scan`, `connect`, `send`, `receive`, `on_receive`.
 
 ### Files
-- `cmodules/bleterm/`: BLE terminal C module (copy of picow-ble-ide `firmware/modules/bleterm`)
-- `modules/_bleboot.py`: boot control (copy of picow-ble-ide); `modules/_bleboard.py`: PiBody defaults, BLE mode toggle, logo screen and top bar
+- `cmodules/bleterm/`: BLE terminal C module (copy of pibody-ble-ide `firmware/modules/bleterm`)
+- `modules/_bleboot.py`: boot control (copy of pibody-ble-ide); `modules/_bleboard.py`: PiBody defaults, BLE mode toggle, logo screen and top bar
 - `modules/DisplayBase/__init__.py`: `display.bar`
 - `modules/DisplayBase/sans*.py`: the fonts (renderer: `smooth_text()` in
   `cmodules/st7789/st7789.c`). Regenerate with `tools/makefont.swift` (macOS,
