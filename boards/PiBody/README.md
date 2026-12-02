@@ -30,14 +30,23 @@ This firmware adds a Bluetooth REPL and file access for the Pico W BLE web IDE
 (from the pibody-ble-ide project). The board advertises as `PiBody-XXXX`.
 
 Banner: `MicroPython v1.29.0-pibody-ble.v1.1.0 on <date>; PiBody v1.1 (BLE REPL) with RP2040`
-(version set in `board.mk`, no MicroPython edit needed).
+(version in `ble/VERSION`, read by `board.mk`; no MicroPython edit needed).
 
 ### Build
 MicroPython **v1.29.0** with the patches in `patches/micropython-v1.29.0/`:
 ```bash
 make mp-prepare        # once: branch artiware-v1.29.0 + patches, mpy-cross, submodules
 make                   # build/PiBody/firmware.uf2
+make BOARD=PICOW_BLE   # build/PICOW_BLE/firmware.uf2: plain Pico W, BLE REPL, no PiBody modules
 ```
+`MP_PATH=<micropython tree>` picks another MicroPython checkout (default `../micropython`).
+
+### Releases (CI)
+`.github/workflows/firmware.yml` builds both boards on every push to `ble` and
+uploads the UF2s as workflow artifacts. Pushing a tag equal to `ble/VERSION`
+(e.g. `v1.29.0-pibody-ble.v1.1.0`) also creates a GitHub Release with
+`PiBody-<tag>.uf2`, `PicoW-BLE-<tag>.uf2` and `SHA256SUMS`. To release: bump
+`ble/VERSION`, commit, tag with the same string, push the tag.
 
 ### Use
 - Switched on normally, the board is the plain USB PiBody: no BLE, display untouched.
@@ -87,8 +96,11 @@ make                   # build/PiBody/firmware.uf2
   `advertise`, `scan`, `connect`, `send`, `receive`, `on_receive`.
 
 ### Files
-- `cmodules/bleterm/`: BLE terminal C module (copy of pibody-ble-ide `firmware/modules/bleterm`)
-- `modules/_bleboot.py`: boot control (copy of pibody-ble-ide); `modules/_bleboard.py`: PiBody defaults, BLE mode toggle, logo screen and top bar
+- `ble/bleterm/` (repo root): BLE terminal C module and `ble/_bleboot.py`: boot
+  control, shared by PiBody and PICOW_BLE. These, `patches/micropython-v1.29.0/`
+  and `boards/PICOW_BLE/{mpconfigboard.h,pins.csv,board.json}` are copies from
+  pibody-ble-ide, written by its `tools/sync-artiware.sh`: edit them there.
+- `modules/_bleboard.py`: PiBody defaults, BLE mode toggle, logo screen and top bar
 - `modules/DisplayBase/__init__.py`: `display.bar`
 - `modules/DisplayBase/sans*.py`: the fonts (renderer: `smooth_text()` in
   `cmodules/st7789/st7789.c`). Regenerate with `tools/makefont.swift` (macOS,

@@ -1,0 +1,93 @@
+# Build the BLE firmware (PiBody and plain Pico W) from MicroPython + patches.
+# Every push to `ble` and every PR builds and uploads the UF2s as workflow
+# artifacts. A tag equal to ble/VERSION (e.g. v1.29.0-pibody-ble.v1.1.0) also
+# creates a GitHub Release with the UF2s and SHA256SUMS.
+name: firmware
+
+on:
+  push:
+    branches: [ble]
+    tags: ["v*-pibody-ble*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write  # gh release create
+
+env:
+  MP_TAG: v1.29.0
+  BOARDS: PiBody PICOW_BLE
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: ver
+        run: |
+          version="$(cat ble/VERSION)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            if [ "$GITHUB_REF_NAME" != "$version" ]; then
+              echo "::error::tag $GITHUB_REF_NAME differs from ble/VERSION $version"
+              exit 1
+            fi
+            echo "suffix=" >> "$GITHUB_OUTPUT"
+          else
+            echo "suffix=-$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Toolchain
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq gcc-arm-none-eabi libnewlib-arm-none-eabi
+          arm-none-eabi-gcc --version | head -1
+          cmake --version | head -1
+
+      - name: MicroPython ${{ env.MP_TAG }} + patches
+        run: |
+          git clone -q --depth 1 --branch "$MP_TAG" https://github.com/micropython/micropython.git mp
+          git -C mp -c user.name=ci -c user.email=ci@localhost \
+            am -q "$PWD"/patches/micropython-"$MP_TAG"/*.patch
+          git -C mp log --oneline -n 9
+          make -C mp/mpy-cross -j"$(nproc)"
+          make -C mp/ports/rp2 BOARD_DIR="$PWD/boards/PiBody" submodules
+
+      - name: Build
+        run: |
+          mkdir -p out
+          v="${{ steps.ver.outputs.version }}${{ steps.ver.outputs.suffix }}"
+          for b in $BOARDS; do
+            make BOARD="$b" MP_PATH="$PWD/mp" -j"$(nproc)"
+            case "$b" in
+              PiBody) name="PiBody-$v.uf2" ;;
+              PICOW_BLE) name="PicoW-BLE-$v.uf2" ;;
+            esac
+            cp "build/$b/firmware.uf2" "out/$name"
+            # The banner must carry the version (FW_VERSION from ble/VERSION).
+            strings "out/$name" | grep -q "MicroPython ${{ steps.ver.outputs.version }} on" \
+              || { echo "::error::$name: version string missing"; exit 1; }
+          done
+          (cd out && sha256sum *.uf2 > SHA256SUMS && cat SHA256SUMS && ls -l)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ steps.ver.outputs.version }}${{ steps.ver.outputs.suffix }}
+          path: out/*
+
+      - name: Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<EOF
+          MicroPython $MP_TAG with the BLE REPL (bleterm) for the web IDE.
+
+          - \`PiBody-$GITHUB_REF_NAME.uf2\`: PiBody board (display, PiBody modules, BLE REPL, top bar).
+          - \`PicoW-BLE-$GITHUB_REF_NAME.uf2\`: plain Raspberry Pi Pico W (Wi-Fi, aioble, BLE REPL), advertises as PicoBLE-XXXX.
+
+          Flash: hold BOOTSEL while plugging in USB, then copy the UF2 to the RPI-RP2 drive.
+          EOF
+          gh release create "$GITHUB_REF_NAME" out/* --title "$GITHUB_REF_NAME" --notes-file notes.md
